@@ -69,6 +69,15 @@ export const denied: DataFault = {
   message: 'only an administrator may list accounts',
 };
 
+/** The core's answer to a username another account holds. */
+export const usernameTaken: DataFault = {
+  code: 'core.auth/ACCOUNT_EXISTS',
+  traceId: undefined,
+  status: 409,
+  params: {},
+  message: 'an account already holds that username',
+};
+
 const ROLES: readonly AccountRoleName[] = ['viewer', 'operator', 'admin'];
 
 /**
@@ -89,5 +98,6 @@ export const fakePeopleSource = (
   changeRole: () => Promise.resolve(),
   changePassword: () => Promise.resolve(),
   remove: () => Promise.resolve(),
+  rename: () => Promise.resolve(undefined),
   ...overrides,
 });

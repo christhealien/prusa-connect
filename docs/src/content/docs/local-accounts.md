@@ -422,6 +422,22 @@ password works at once. Accounts, grants, printers and files stay as they were.
 The password lands in the shell history. Clear it from there on a machine
 other people use.
 
+`admin rename` changes the username a person logs in with, and with
+`-display-name` the name a page shows. It takes the same `-config` and works
+beside a running server:
+
+```bash
+prusa-connect admin rename -config /home/you/prusa-connect/config/config.yaml \
+  -name me@example.com -new-name owner@example.com -display-name 'The Owner'
+```
+
+The new username follows the rules of a new account, and a name another
+account holds is refused. The account keeps its id. So its role, its printer
+grants, its sessions and its api credentials stay as they were, and the
+password does not change. From the next login the old username is refused.
+An administrator does the same on the People page, or with
+`PATCH /api/v1/auth/accounts/{account}`.
+
 ## Passwords
 
 | property | value | source |

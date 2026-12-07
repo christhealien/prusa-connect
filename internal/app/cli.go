@@ -38,7 +38,7 @@ import (
 // create` creates and migrates the database as a start does, so a deployment
 // can be set up before the server has ever run: the account and the first grant
 // are written, and the server starts with an administrator already in it. List,
-// reset-password and registrations refuse a database that is not there.
+// reset-password, rename and registrations refuse a database that is not there.
 
 // ErrUsage reports a command line this build cannot act on. The caller renders
 // it as a usage exit and not as a failure, so a supervisor can tell a typo
@@ -55,14 +55,14 @@ const AdminCommand = "admin"
 // RegistrationsCommand is the word that selects the admission commands.
 const RegistrationsCommand = "registrations"
 
-// Admin runs the account commands: create, reset-password and list.
+// Admin runs the account commands: create, reset-password, rename and list.
 //
 // out is where a listing and a confirmation go. Nothing here prints a password
 // or a hash: the password is the operator's own input, and printing it back
 // would put it in a terminal's scrollback and in whatever collects that.
 func Admin(ctx context.Context, out io.Writer, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("%w: %s create|reset-password|%s", ErrUsage, AdminCommand, listVerb)
+		return fmt.Errorf("%w: %s create|reset-password|rename|%s", ErrUsage, AdminCommand, listVerb)
 	}
 
 	flags := flag.NewFlagSet(AdminCommand+" "+args[0], flag.ContinueOnError)
@@ -72,17 +72,21 @@ func Admin(ctx context.Context, out io.Writer, args []string) error {
 		configPath = flags.String("config", defaultConfigPath, "the operator's configuration file")
 		name       = flags.String("name", "", "the username, which is what the person types at the login")
 		password   = flags.String("password", "", "the password, at least the floor the store enforces")
+		newName    = flags.String("new-name", "", "rename: the username the person types from now on")
+		display    = flags.String("display-name", "", "rename: the label a page shows. Empty takes the username")
 	)
 
 	if err := flags.Parse(args[1:]); err != nil {
 		return fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 
+	change := renamingOf(flags, *newName, *display)
+
 	// The line is checked before anything is opened. A command that cannot run
 	// must not migrate a database on its way to saying so: `admin create` with
 	// no arguments is a typo, and answering it by creating the deployment's
 	// database is a side effect nobody asked for.
-	if err := usableAccountLine(args[0], *name, *password); err != nil {
+	if err := usableAccountLine(args[0], *name, *password, change); err != nil {
 		return err
 	}
 
@@ -91,7 +95,7 @@ func Admin(ctx context.Context, out io.Writer, args []string) error {
 	switch args[0] {
 	case "create":
 		use = createsDatabase
-	case "reset-password":
+	case "reset-password", "rename":
 		use = needsDatabaseOfThisBuild
 	}
 
@@ -107,14 +111,34 @@ func Admin(ctx context.Context, out io.Writer, args []string) error {
 		return createAccount(ctx, out, accounts, *name, *password)
 	case "reset-password":
 		return resetAccountPassword(ctx, out, accounts, *name, *password)
+	case "rename":
+		return renameAccount(ctx, out, accounts, *name, change)
 	default:
 		return listAccounts(ctx, out, accounts)
 	}
 }
 
+// renamingOf reads the two rename flags. A flag left off the line keeps what
+// the account holds, and -display-name "" given on purpose takes the
+// username, so whether a flag was set is read and not only its value.
+func renamingOf(flags *flag.FlagSet, newName, display string) local.Renaming {
+	var change local.Renaming
+
+	flags.Visit(func(set *flag.Flag) {
+		switch set.Name {
+		case "new-name":
+			change.Username = &newName
+		case "display-name":
+			change.DisplayName = &display
+		}
+	})
+
+	return change
+}
+
 // usableAccountLine refuses a command line this build cannot act on, before any
 // file is opened.
-func usableAccountLine(command, name, password string) error {
+func usableAccountLine(command, name, password string, change local.Renaming) error {
 	switch command {
 	case "create", "reset-password":
 		if name == "" || password == "" {
@@ -123,10 +147,17 @@ func usableAccountLine(command, name, password string) error {
 		}
 
 		return nil
+	case "rename":
+		if name == "" || (change.Username == nil && change.DisplayName == nil) {
+			return fmt.Errorf("%w: %s rename --name <username> --new-name <username> [--display-name <label>]",
+				ErrUsage, AdminCommand)
+		}
+
+		return nil
 	case listVerb:
 		return nil
 	default:
-		return fmt.Errorf("%w: %s %s is not a command. It is create, reset-password or list",
+		return fmt.Errorf("%w: %s %s is not a command. It is create, reset-password, rename or list",
 			ErrUsage, AdminCommand, command)
 	}
 }
@@ -407,6 +438,33 @@ func resetAccountPassword(
 			"ones you do not recognise.\n",
 			counted(tokens, "api credential"), counted(paired, "pairing"), creatorRecordedSince)
 	}
+
+	return nil
+}
+
+// renameAccount changes the username a person logs in with, their display name,
+// or both. It is how an operator recovers an administrator who no longer knows
+// which username they hold, and it takes access to this machine.
+//
+// It ends no session and no api credential. They name the account's id, which
+// a rename keeps, and a running server reads the names from the database on
+// every request, so it shows the new ones with no restart.
+func renameAccount(
+	ctx context.Context, out io.Writer, accounts adminAccounts, name string, change local.Renaming,
+) error {
+	found, err := accountNamed(ctx, accounts, name)
+	if err != nil {
+		return err
+	}
+
+	renamed, err := accounts.store.Rename(ctx, found.ID, change)
+	if err != nil {
+		return fmt.Errorf("rename %q: %w", name, err)
+	}
+
+	fmt.Fprintf(out, "%s (%s) is now %s, shown as %q. Log in with the new username; the old one is refused. "+
+		"Its role, grants, sessions and api credentials are unchanged.\n",
+		found.Username, found.ID, renamed.Username, renamed.DisplayName)
 
 	return nil
 }

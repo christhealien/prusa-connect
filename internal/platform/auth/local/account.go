@@ -101,6 +101,10 @@ type Store interface {
 	// is then refused. expected works as it does for SetPassword. It returns the
 	// generation it wrote, read in the same transaction.
 	ReplacePassword(ctx context.Context, id, expected, hash string, at time.Time) (int64, error)
+	// Rename replaces one row's folded username and its display name. It
+	// refuses a username another row holds with ErrUsernameTaken, and an id
+	// no row holds with ErrNoAccount. The id stays, so no grant moves.
+	Rename(ctx context.Context, id, username, displayName string) error
 	// Delete removes a row, refusing the last one there is.
 	Delete(ctx context.Context, id string) error
 }
@@ -278,6 +282,33 @@ func (s *MemoryStore) ReplacePassword(ctx context.Context, id, expected, hash st
 	s.rows[id] = row
 
 	return row.Generation, nil
+}
+
+// Rename replaces one row's username and display name.
+func (s *MemoryStore) Rename(_ context.Context, id, username, displayName string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.fail != nil {
+		return s.fail
+	}
+
+	row, ok := s.rows[id]
+	if !ok {
+		return ErrNoAccount
+	}
+
+	for other, held := range s.rows {
+		if other != id && held.Username == username {
+			return ErrUsernameTaken
+		}
+	}
+
+	row.Username = username
+	row.DisplayName = displayName
+	s.rows[id] = row
+
+	return nil
 }
 
 // Delete removes a row, refusing the last one there is.

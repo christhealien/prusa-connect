@@ -30,11 +30,13 @@ type fakeAccounts struct {
 	createErr   error
 	deleteErr   error
 	passwordErr error
+	renameErr   error
 
 	created  []NewAccount
 	deleted  []string
 	changed  []string
 	reset    []string
+	renamed  []Renaming
 	loggedIn []string
 }
 
@@ -148,6 +150,39 @@ func (a *fakeAccounts) ResetPassword(_ context.Context, id, _ string) error {
 	a.reset = append(a.reset, id)
 
 	return nil
+}
+
+// Rename answers the seeded row under its new names, or the not-found every
+// other operation on a missing account gives.
+func (a *fakeAccounts) Rename(_ context.Context, id string, change Renaming) (Account, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if a.renameErr != nil {
+		return Account{}, a.renameErr
+	}
+
+	for i, row := range a.rows {
+		if row.ID != id {
+			continue
+		}
+
+		a.renamed = append(a.renamed, change)
+
+		if change.Username != nil {
+			row.Username = *change.Username
+		}
+
+		if change.DisplayName != nil {
+			row.DisplayName = *change.DisplayName
+		}
+
+		a.rows[i] = row
+
+		return row, nil
+	}
+
+	return Account{}, httpfault.ResourceNotFound(httpfault.Reference("account", ""))
 }
 
 // grantingStore is a graph that holds whatever it was told to hold, so a test
@@ -476,6 +511,16 @@ func TestACallerWithNoGrantAdministersNothing(t *testing.T) {
 			path:   accountsPath + "/u0123456789abcdefghij/role",
 			body:   `{"role":"admin"}`,
 		},
+		"rename": {
+			method: http.MethodPatch,
+			path:   accountsPath + "/u0123456789abcdefghij",
+			body:   `{"username":"x@example.com"}`,
+		},
+		"rename yourself": {
+			method: http.MethodPatch,
+			path:   accountsPath + "/operator",
+			body:   `{"username":"x@example.com"}`,
+		},
 	}
 
 	for name, tc := range cases {
@@ -492,6 +537,7 @@ func TestACallerWithNoGrantAdministersNothing(t *testing.T) {
 	require.Empty(t, accounts.created, "a refused caller created an account")
 	require.Empty(t, accounts.deleted, "a refused caller deleted an account")
 	require.Empty(t, accounts.reset, "a refused caller reset a password")
+	require.Empty(t, accounts.renamed, "a refused caller renamed an account")
 }
 
 // TestChangingYourOwnPasswordTakesTheCurrentOne is the door on the reset path.

@@ -19,6 +19,7 @@ const fakeAccountsClient = (items: Account[]): AccountsClient => ({
   listAccounts: () => Promise.resolve({ items }),
   createAccount: () => Promise.resolve(someone),
   deleteAccount: () => Promise.resolve(),
+  renameAccount: () => Promise.resolve(someone),
   setAccountPassword: () => Promise.resolve(),
   setAccountRole: () => Promise.resolve(),
 });

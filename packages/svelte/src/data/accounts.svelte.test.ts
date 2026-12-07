@@ -32,6 +32,7 @@ interface Calls {
   /** The `current_password` each password call carried, absent when none. */
   currents: (string | undefined)[];
   roles: string[];
+  renamed: string[];
 }
 
 const stubClient = (
@@ -47,6 +48,7 @@ const stubClient = (
     passwords: [],
     currents: [],
     roles: [],
+    renamed: [],
   };
   const held = [...rows];
 
@@ -89,10 +91,70 @@ const stubClient = (
       return Promise.resolve();
     },
     setAccountRole: roleOperation,
+    renameAccount: (request) => {
+      if (options.refuse) throw options.refuse;
+      calls.renamed.push(request.path.account);
+      const at = held.findIndex((row) => row.id === request.path.account);
+      const found = held[at];
+      if (found === undefined)
+        throw new StubApiError('core.http/NOT_FOUND', 404);
+      const renamed = {
+        ...found,
+        username: request.body.username ?? found.username,
+        display_name: request.body.display_name ?? found.display_name,
+      };
+      held[at] = renamed;
+
+      return Promise.resolve(renamed);
+    },
   };
 
   return { client, calls };
 };
+
+describe('Accounts.rename', () => {
+  // Every page reading `items`, the person page among them, sees the new
+  // names without a reload, because the write reads the listing again.
+  it('renames and reads the listing again', async () => {
+    const { client, calls } = stubClient([person('alice', 'admin')]);
+    const store = createAccounts(client);
+    await store.load();
+
+    const renamed = await store.rename('id-alice', {
+      username: 'alicia',
+      display_name: 'Alicia',
+    });
+
+    expect(renamed?.username).toBe('alicia');
+    expect(calls.renamed).toEqual(['id-alice']);
+    expect(calls.list).toBe(2);
+    expect(store.items[0]?.username).toBe('alicia');
+    expect(store.items[0]?.display_name).toBe('Alicia');
+    expect(store.writing).toBe(false);
+  });
+
+  it('sends nothing for a rename that names nothing', async () => {
+    const { client, calls } = stubClient([person('alice', 'admin')]);
+    const store = createAccounts(client);
+
+    expect(await store.rename('id-alice', {})).toBeUndefined();
+    expect(calls.renamed).toEqual([]);
+    expect(calls.list).toBe(0);
+  });
+
+  it('keeps the refusal by its code and the rows as they were', async () => {
+    const { client } = stubClient([person('alice', 'admin')], {
+      refuse: new StubApiError('core.auth/ACCOUNT_EXISTS', 409),
+    });
+    const store = createAccounts(client);
+    await store.load();
+
+    expect(await store.rename('id-alice', { username: 'bob' })).toBeUndefined();
+    expect(store.error?.code).toBe('core.auth/ACCOUNT_EXISTS');
+    expect(store.items[0]?.username).toBe('alice');
+    expect(store.writing).toBe(false);
+  });
+});
 
 describe('Accounts', () => {
   it('starts unread, which is not the same as a server with nobody on it', () => {

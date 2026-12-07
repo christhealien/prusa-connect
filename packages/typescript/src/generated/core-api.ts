@@ -97,7 +97,11 @@ export interface paths {
         delete: operations["delete-account"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename a person
+         * @description Changes the username a person logs in with, their display name, or both. Send at least one. The username follows the rules of create-account: 1 to 254 bytes, no whitespace, compared case-folded, so a change of case alone is accepted, and a name another account holds answers 409 with ACCOUNT_EXISTS. The account keeps its id, so its role, its printer grants, its sessions and its api credentials stay with it. From the next login the old username is refused and the new one is accepted. It takes configure_resource on the auth resource kind, for your own account as well: a person without that grant cannot choose their own username. It also takes a sign-in, which is a session or a Prusa Account token that a pairing names a person with. An api credential, and a token paired to a service account, are refused with SESSION_REQUIRED.
+         */
+        patch: operations["rename-account"];
         trace?: never;
     };
     "/api/v1/auth/accounts/{account}/password": {
@@ -7190,6 +7194,12 @@ export interface components {
             /** @description The semantic release version. */
             version: string;
         };
+        RenameBody: {
+            /** @description The new label a UI renders. Empty takes the username. Left out, the display name stays, or follows a new username when it was the old one. */
+            display_name?: string;
+            /** @description The new name this person logs in with, compared case-folded. A name another account holds answers 409. Left out, the username stays. */
+            username?: string;
+        };
         ResourceAction: {
             /** @description Whether the item is drawn as one that deletes or stops something. */
             destructive: boolean;
@@ -9043,6 +9053,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "rename-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's id, as the listing renders it. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "username": "colleague@workshop.example"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RenameBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "created_at": "2026-08-26T10:14:05Z",
+                     *       "display_name": "A Colleague",
+                     *       "grants": [
+                     *         "operator",
+                     *         "viewer"
+                     *       ],
+                     *       "id": "u4k2p9z1m7x3c8v5b0nq",
+                     *       "role": "operator",
+                     *       "subject": "user:u4k2p9z1m7x3c8v5b0nq",
+                     *       "username": "colleague@workshop.example"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Account"];
+                };
             };
             /** @description Unauthorized */
             401: {

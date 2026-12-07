@@ -6,8 +6,8 @@
   import PlusIcon from '@lucide/svelte/icons/plus';
   import UsersIcon from '@lucide/svelte/icons/users';
 
-  import type { AccountRoleName, NewAccount } from '../../data';
-  import { describeFault, t } from '../../i18n';
+  import type { AccountRename, AccountRoleName, NewAccount } from '../../data';
+  import { describeFault, type FaultText, t } from '../../i18n';
   import {
     Button,
     Card,
@@ -30,6 +30,7 @@
   } from '../../primitives';
   import AddPersonDialog from './add-person-dialog.svelte';
   import PeopleListing from './people-listing.svelte';
+  import RenamePersonDialog from './rename-person-dialog.svelte';
   import {
     browserStore,
     matches,
@@ -50,6 +51,7 @@
     subject,
     store = browserStore(),
     personHref,
+    onRenamed,
   }: SettingsPeopleScreenProps = $props();
 
   const FIELDS: ListField[] = [
@@ -63,6 +65,9 @@
   let adding = $state(false);
   let removing = $state<PersonRow | undefined>(undefined);
   let resetting = $state<PersonRow | undefined>(undefined);
+  let renaming = $state<PersonRow | undefined>(undefined);
+  // What the core answered to the last rename, drawn inside its dialog.
+  let renameFault = $state<FaultText | undefined>(undefined);
   let password = $state('');
 
   let search = $state('');
@@ -112,8 +117,9 @@
       ? describeFault(people.error)
       : undefined,
   );
+  // A refused rename is drawn in its dialog, so it is not drawn twice.
   const refused = $derived(
-    people.loaded && people.error !== undefined
+    people.loaded && people.error !== undefined && renaming === undefined
       ? describeFault(people.error)
       : undefined,
   );
@@ -133,6 +139,28 @@
     if (role === row.role) return;
     // The options are the port's own `roles`, so the value is one of them.
     void people.changeRole(row.id, role as AccountRoleName);
+  };
+
+  const closeRename = (open: boolean): void => {
+    if (open) return;
+    renaming = undefined;
+    renameFault = undefined;
+  };
+
+  /** The dialog stays open on a refusal, so the reader can correct the name. */
+  const rename = async (
+    row: PersonRow,
+    change: AccountRename,
+  ): Promise<void> => {
+    renameFault = undefined;
+    const renamed = await people.rename(row.id, change);
+    if (renamed !== undefined) {
+      closeRename(false);
+      onRenamed?.(row.id);
+
+      return;
+    }
+    if (people.error !== undefined) renameFault = describeFault(people.error);
   };
 
   const closeReset = (open: boolean): void => {
@@ -226,6 +254,10 @@
             onPassword={(row: PersonRow) => {
               resetting = row;
             }}
+            onRename={(row: PersonRow) => {
+              renameFault = undefined;
+              renaming = row;
+            }}
             onRemove={(row: PersonRow) => {
               removing = row;
             }}
@@ -264,6 +296,22 @@
     onConfirm={() => {
       if (removing !== undefined) void people.remove(removing.id);
       removing = undefined;
+    }}
+  />
+{/if}
+
+{#if renaming !== undefined}
+  {@const person = renaming}
+  <RenamePersonDialog
+    {person}
+    taken={people.items
+      .filter((account) => account.id !== person.id)
+      .map((account) => account.username)}
+    busy={people.writing}
+    fault={renameFault}
+    onOpenChange={closeRename}
+    onRename={(change: AccountRename) => {
+      void rename(person, change);
     }}
   />
 {/if}

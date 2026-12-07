@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import type { NewAccount } from '../../data';
+import type { Account, AccountRename, DataFault, NewAccount } from '../../data';
 import { expectNoViolations } from '../../test/axe';
 import { fakeListingStore } from '../../test/fakes';
 import {
@@ -11,6 +11,7 @@ import {
   oneAdmin,
   people,
   SUBJECT,
+  usernameTaken,
 } from './people.fixtures';
 import SettingsPeopleScreen from './settings-people-screen.svelte';
 
@@ -314,6 +315,95 @@ describe('SettingsPeopleScreen', () => {
     expect(
       opened.querySelector('a[href="/settings/people/jana"]')?.textContent,
     ).toContain('Printer access');
+  });
+
+  it('renames from the row menu and closes on success', async () => {
+    const asked: [string, AccountRename][] = [];
+    const renamed: string[] = [];
+    const rename = (
+      account: string,
+      change: AccountRename,
+    ): Promise<Account | undefined> => {
+      asked.push([account, change]);
+
+      return Promise.resolve(people[1]);
+    };
+    await render(SettingsPeopleScreen, {
+      props: {
+        people: fakePeopleSource(people, { rename }),
+        subject: SUBJECT,
+        store,
+        onRenamed: (id: string) => renamed.push(id),
+      },
+    });
+
+    const opened = await openMenu(OTHER);
+    await page
+      .elementLocator(opened)
+      .getByRole('menuitem', { name: 'Rename' })
+      .click();
+    await expect.element(page.getByText(`Rename ${OTHER}`)).toBeVisible();
+
+    await page
+      .getByRole('textbox', { name: 'Username' })
+      .fill('jana.d@printfarm.example');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+
+    await expect
+      .poll(() => asked)
+      .toEqual([['jana', { username: 'jana.d@printfarm.example' }]]);
+    await expect.poll(() => renamed).toEqual(['jana']);
+    await expect
+      .poll(() => page.getByText(`Rename ${OTHER}`).query())
+      .toBeNull();
+  });
+
+  it('keeps the rename open and names the refusal by its code', async () => {
+    const source = fakePeopleSource(people);
+    const refusing = {
+      ...source,
+      error: undefined as DataFault | undefined,
+      rename: (): Promise<Account | undefined> => {
+        refusing.error = usernameTaken;
+
+        return Promise.resolve(undefined);
+      },
+    };
+    await render(SettingsPeopleScreen, {
+      props: { people: refusing, subject: SUBJECT, store },
+    });
+
+    const opened = await openMenu(OTHER);
+    await page
+      .elementLocator(opened)
+      .getByRole('menuitem', { name: 'Rename' })
+      .click();
+    await page
+      .getByRole('textbox', { name: 'Username' })
+      .fill('someone@printfarm.example');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+
+    await expect
+      .element(page.getByText('core.auth/ACCOUNT_EXISTS'))
+      .toBeVisible();
+    await expect.element(page.getByText(`Rename ${OTHER}`)).toBeVisible();
+  });
+
+  it('disables Rename in the row menu while a write is in flight', async () => {
+    await render(SettingsPeopleScreen, {
+      props: {
+        people: fakePeopleSource(people, { writing: true }),
+        subject: SUBJECT,
+        store,
+      },
+    });
+
+    const opened = await openMenu(OTHER);
+    await expect
+      .element(
+        page.elementLocator(opened).getByRole('menuitem', { name: 'Rename' }),
+      )
+      .toBeDisabled();
   });
 
   it('narrows the people by the search, and says when nothing matches', async () => {

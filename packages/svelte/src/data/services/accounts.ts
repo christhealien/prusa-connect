@@ -10,6 +10,14 @@ export type Account = NonNullable<AccountPage['items']>[number];
 /** What `create-account` takes: a username, a password, a name and a role. */
 export type NewAccount = Parameters<PrusaConnect['createAccount']>[0]['body'];
 
+/**
+ * What `rename-account` takes. A field left out keeps what the account holds,
+ * and an empty display name takes the username.
+ */
+export type AccountRename = Parameters<
+  PrusaConnect['renameAccount']
+>[0]['body'];
+
 /** The three roles the document declares on `create-account`. */
 export type AccountRoleName = NonNullable<NewAccount['role']>;
 
@@ -25,6 +33,7 @@ export type AccountsClient = Pick<
   | 'listAccounts'
   | 'createAccount'
   | 'deleteAccount'
+  | 'renameAccount'
   | 'setAccountPassword'
   | 'setAccountRole'
 >;
@@ -70,6 +79,14 @@ export const setAccountPassword = (
         ? { new_password: password }
         : { current_password: current, new_password: password },
   });
+
+/** Changes the username, the display name or both. The id, and the grants on it, stay. */
+export const renameAccount = (
+  client: AccountsClient,
+  account: string,
+  rename: AccountRename,
+): Promise<Account> =>
+  client.renameAccount({ path: { account }, body: rename });
 
 /** Moves one account to another role. */
 export const setAccountRole = (

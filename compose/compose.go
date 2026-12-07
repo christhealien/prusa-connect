@@ -268,7 +268,7 @@ func report(err error) int {
 // the commands that exist.
 const usage = "usage: prusa-connect [" + coreCommand + "] [flags] [" + probeCommand + "]\n" +
 	"       prusa-connect -version [-json]\n" +
-	"       prusa-connect " + app.AdminCommand + " create|reset-password|list [flags]\n" +
+	"       prusa-connect " + app.AdminCommand + " create|reset-password|rename|list [flags]\n" +
 	"       prusa-connect " + app.RegistrationsCommand + " list|approve <code>|reject <code> [flags]\n" +
 	"       prusa-connect " + app.BackupCommand + " create|list|restore [flags]\n" +
 	"       prusa-connect " + app.UpgradeCommand + " check [flags]\n" +

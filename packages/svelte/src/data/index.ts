@@ -242,6 +242,7 @@ export {
   ACCOUNT_ROLES,
   accountIdOf,
   type AccountPage,
+  type AccountRename,
   type AccountRoleName,
   type AccountsClient,
   type NewAccount,

@@ -158,6 +158,7 @@ export const operationTable = {
   "refresh-beta-portal-pairing": { id: "refresh-beta-portal-pairing", method: "POST", path: "/api/v1/server/beta-portal-pairing/refresh", response: "json", anonymous: false },
   "reject-link-node": { id: "reject-link-node", method: "POST", path: "/api/v1/links/{name}/nodes/{id}/reject", response: "json", anonymous: false },
   "reject-registration": { id: "reject-registration", method: "DELETE", path: "/api/v1/registrations/{code}", response: "none", anonymous: false },
+  "rename-account": { id: "rename-account", method: "PATCH", path: "/api/v1/auth/accounts/{account}", body: "application/json", response: "json", anonymous: false },
   "replace-dashboard": { id: "replace-dashboard", method: "PUT", path: "/api/v1/dashboards/{dashboard}", body: "application/json", response: "json", anonymous: false },
   "request-app-pairing": { id: "request-app-pairing", method: "POST", path: "/api/v1/auth/app-pairings", body: "application/json", response: "json", anonymous: true },
   "restart-resource": { id: "restart-resource", method: "POST", path: "/api/v1/resources/{kind}/{name}/restart", response: "none", anonymous: false },
@@ -2015,6 +2016,19 @@ export interface Operations {
   ): Promise<void>;
 
   /**
+   * PATCH /api/v1/auth/accounts/{account}
+   *
+   * Rename a person
+   */
+  renameAccount(
+    request: {
+      path: operations["rename-account"]["parameters"]["path"];
+      body: NonNullable<operations["rename-account"]["requestBody"]>["content"]["application/json"];
+    },
+    signal?: AbortSignal,
+  ): Promise<operations["rename-account"]["responses"][200]["content"]["application/json"]>;
+
+  /**
    * PUT /api/v1/dashboards/{dashboard}
    *
    * Change a dashboard
@@ -2625,6 +2639,7 @@ export function bindOperations(transport: Transport): Operations {
     refreshBetaPortalPairing: (request = {}, signal) => transport.call(operationTable["refresh-beta-portal-pairing"], request, signal),
     rejectLinkNode: (request, signal) => transport.call(operationTable["reject-link-node"], request, signal),
     rejectRegistration: (request, signal) => transport.call(operationTable["reject-registration"], request, signal),
+    renameAccount: (request, signal) => transport.call(operationTable["rename-account"], request, signal),
     replaceDashboard: (request, signal) => transport.call(operationTable["replace-dashboard"], request, signal),
     requestAppPairing: (request, signal) => transport.call(operationTable["request-app-pairing"], request, signal),
     restartResource: (request, signal) => transport.call(operationTable["restart-resource"], request, signal),

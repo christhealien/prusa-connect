@@ -1135,6 +1135,58 @@ The server answers `200`:
 }
 ```
 
+### `rename-account` {#rename-account}
+
+`PATCH /api/v1/auth/accounts/{account}`. Rename a person.
+
+Changes the username a person logs in with, their display name, or both. Send at least one. The username follows the rules of create-account: 1 to 254 bytes, no whitespace, compared case-folded, so a change of case alone is accepted, and a name another account holds answers 409 with ACCOUNT_EXISTS. The account keeps its id, so its role, its printer grants, its sessions and its api credentials stay with it. From the next login the old username is refused and the new one is accepted. It takes configure_resource on the auth resource kind, for your own account as well: a person without that grant cannot choose their own username. It also takes a sign-in, which is a session or a Prusa Account token that a pairing names a person with. An api credential, and a token paired to a service account, are refused with SESSION_REQUIRED.
+
+| parameter | in | type | required | description |
+|---|---|---|---|---|
+| `account` | path | `string` | yes | The account's id, as the listing renders it. |
+
+- credential: bearer token. The client method is `renameAccount`
+- request body: `application/json` (`RenameBody`), required
+- response `200`: OK, `application/json` (`Account`)
+- errors: `401`, `403`, `404`, `409`, `422`, `500`, each a [problem document](../../error-codes.md)
+
+#### Sample {#sample-rename-account}
+
+```sh
+curl -X PATCH "http://127.0.0.1:8080/api/v1/auth/accounts/u4k2p9z1m7x3c8v5b0nq" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "colleague@workshop.example"
+  }'
+```
+
+```ts
+await client.renameAccount({
+  path: { account: "u4k2p9z1m7x3c8v5b0nq" },
+  body: {
+    username: "colleague@workshop.example",
+  },
+});
+```
+
+The server answers `200`:
+
+```json
+{
+  "created_at": "2026-08-26T10:14:05Z",
+  "display_name": "A Colleague",
+  "grants": [
+    "operator",
+    "viewer"
+  ],
+  "id": "u4k2p9z1m7x3c8v5b0nq",
+  "role": "operator",
+  "subject": "user:u4k2p9z1m7x3c8v5b0nq",
+  "username": "colleague@workshop.example"
+}
+```
+
 ### `request-app-pairing` {#request-app-pairing}
 
 `POST /api/v1/auth/app-pairings`. Ask a person for a credential.

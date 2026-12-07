@@ -574,6 +574,31 @@ func (a exampleAccounts) ChangePassword(context.Context, string, string, string)
 
 func (a exampleAccounts) ResetPassword(context.Context, string, string) error { return nil }
 
+// Rename applies the change to the row the listing sample holds, so the rename
+// sample shows that person under the new name.
+func (a exampleAccounts) Rename(ctx context.Context, id string, change Renaming) (Account, error) {
+	row, err := a.Get(ctx, id)
+	if err != nil {
+		return Account{}, err
+	}
+
+	if change.Username != nil {
+		row.Username = *change.Username
+	}
+
+	if change.DisplayName != nil {
+		row.DisplayName = *change.DisplayName
+	}
+
+	if row.DisplayName == "" {
+		row.DisplayName = row.Username
+	}
+
+	row.Role, row.Grants = "", nil
+
+	return row, nil
+}
+
 // exampleCredentials mints the credential the sample shows and lists the
 // caller's own.
 type exampleCredentials struct {

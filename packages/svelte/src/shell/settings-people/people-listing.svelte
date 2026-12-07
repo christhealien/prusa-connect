@@ -4,6 +4,7 @@
   import type { ListingState } from '../../primitives';
 
   import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+  import PencilIcon from '@lucide/svelte/icons/pencil';
   import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
   import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
@@ -44,6 +45,7 @@
     shows,
     onRoleChange,
     onPassword,
+    onRename,
     onRemove,
     personHref,
   }: {
@@ -57,6 +59,7 @@
     shows: (field: PeopleFieldId) => boolean;
     onRoleChange: (row: PersonRow, role: string) => void;
     onPassword: (row: PersonRow) => void;
+    onRename: (row: PersonRow) => void;
     onRemove: (row: PersonRow) => void;
     /** Where one person's page is. Absent, a row opens nothing. */
     personHref?: ((id: string) => string) | undefined;
@@ -148,6 +151,15 @@
     >
       <KeyRoundIcon aria-hidden="true" />
       {t('settingsPeople.password')}
+    </DropdownMenuItem>
+    <DropdownMenuItem
+      disabled={busy}
+      onSelect={() => {
+        onRename(row);
+      }}
+    >
+      <PencilIcon aria-hidden="true" />
+      {t('settingsPeople.rename')}
     </DropdownMenuItem>
     <!-- Kept and disabled rather than dropped. -->
     <DropdownMenuItem

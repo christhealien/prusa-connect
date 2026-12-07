@@ -25,5 +25,9 @@
     {people}
     subject={ctx.session.principal?.id}
     {personHref}
+    onRenamed={(id: string) => {
+      // The name the chrome shows for the reader comes from the session.
+      if (ctx.session.principal?.id === `user:${id}`) void ctx.session.read();
+    }}
   />
 </SettingsScreen>

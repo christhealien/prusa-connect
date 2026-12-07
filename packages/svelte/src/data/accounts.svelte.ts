@@ -6,8 +6,10 @@ import {
   type AccountsClient,
   createAccount,
   deleteAccount,
+  type AccountRename,
   type NewAccount,
   readAccounts,
+  renameAccount,
   setAccountPassword,
   setAccountRole,
 } from './services/accounts';
@@ -48,7 +50,7 @@ export class Accounts {
     return this.#error;
   }
 
-  /** True while a create, a delete or a role change is in flight. */
+  /** True while a create, a delete, a rename or a role change is in flight. */
   get writing(): boolean {
     return this.#writing;
   }
@@ -98,6 +100,23 @@ export class Accounts {
 
       return undefined;
     });
+  }
+
+  /**
+   * Changes one person's username, display name or both, and reads the
+   * listing again, so every page reading `items` shows the new names. A
+   * rename that names nothing to change sends nothing. Answers the renamed
+   * account, or undefined when the server refused it and `error` says why.
+   */
+  async rename(
+    account: string,
+    change: AccountRename,
+  ): Promise<Account | undefined> {
+    if (change.username === undefined && change.display_name === undefined) {
+      return undefined;
+    }
+
+    return this.#write(() => renameAccount(this.#client, account, change));
   }
 
   /** Sets a new password on one account. */

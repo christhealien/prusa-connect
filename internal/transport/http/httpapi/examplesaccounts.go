@@ -79,5 +79,21 @@ func accountExamples() map[string]operationExample {
 				Subject:     "user:" + exampleAccountID,
 			},
 		},
+
+		// The colleague from the listing, under a new username. The display
+		// name is left out, so it stays, and the role and grants are the ones
+		// the listing shows: a rename keeps the id they are keyed by.
+		"rename-account": {
+			Request: renameBody{Username: new("colleague@workshop.example")},
+			Response: Account{
+				ID:          exampleAccountID,
+				Username:    "colleague@workshop.example",
+				DisplayName: "A Colleague",
+				CreatedAt:   colleagueTime,
+				Subject:     "user:" + exampleAccountID,
+				Role:        "operator",
+				Grants:      []string{"operator", "viewer"},
+			},
+		},
 	}
 }

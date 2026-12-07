@@ -42,6 +42,7 @@ export type PeopleSource = Pick<
   | 'loaded'
   | 'loading'
   | 'remove'
+  | 'rename'
   | 'roles'
   | 'writing'
 >;
@@ -56,4 +57,9 @@ export interface SettingsPeopleScreenProps {
   store?: ListingStore;
   /** Where one person's page is. Absent, a row opens nothing. */
   personHref?: ((id: string) => string) | undefined;
+  /**
+   * Called with the id of an account once its rename is accepted. The app
+   * reads who is signed in again when the reader renamed themselves.
+   */
+  onRenamed?: ((id: string) => void) | undefined;
 }

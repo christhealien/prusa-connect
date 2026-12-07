@@ -553,6 +553,7 @@ func TestAdministeringIdentityTakesASession(t *testing.T) {
 		{http.MethodDelete, "/api/v1/auth/accounts/grace", ""},
 		{http.MethodPost, "/api/v1/auth/accounts/grace/password", `{"new_password":"a reset password"}`},
 		{http.MethodPut, "/api/v1/auth/accounts/grace/role", `{"role":"admin"}`},
+		{http.MethodPatch, "/api/v1/auth/accounts/grace", `{"username":"new@example.com"}`},
 		{http.MethodPost, pairingsPath, `{"provider":"prusa-account","subject":"s1","principal":"user:operator"}`},
 		{http.MethodPost, credentialsPath, `{"name":"ci","subject":"service_account:ci"}`},
 	}

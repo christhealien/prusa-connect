@@ -354,6 +354,64 @@ func (a *Accounts) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// Renaming is what a rename changes. A nil field keeps what the account holds.
+type Renaming struct {
+	// Username is the new name the person types at the login. It is folded and
+	// bounded as at creation.
+	Username *string
+	// DisplayName is the new label. Empty takes the username, as at creation.
+	DisplayName *string
+}
+
+// Rename changes the name a person logs in with, the label a UI renders, or
+// both. The id stays, so every grant, session and api credential keyed by it
+// stays with the person.
+//
+// A display name left out follows a username change when it was the old
+// username, which is what an empty display name at creation stored. Kept as
+// it was, it would show the old name beside the new one.
+func (a *Accounts) Rename(ctx context.Context, id string, change Renaming) (Account, error) {
+	current, err := a.store.ByID(ctx, id)
+	if err != nil {
+		return Account{}, fmt.Errorf("read account %q: %w", id, err)
+	}
+
+	username := current.Username
+	if change.Username != nil {
+		username = FoldUsername(*change.Username)
+		if err = ValidateUsername(username); err != nil {
+			return Account{}, err
+		}
+	}
+
+	display := current.DisplayName
+	if display == current.Username {
+		display = username
+	}
+
+	if change.DisplayName != nil {
+		display = *change.DisplayName
+		if len(display) > MaxDisplayNameBytes {
+			return Account{}, fmt.Errorf("%w: the display name is %d bytes, the limit is %d",
+				ErrInvalidAccount, len(display), MaxDisplayNameBytes)
+		}
+	}
+
+	if display == "" {
+		display = username
+	}
+
+	if err = a.store.Rename(ctx, id, username, display); err != nil {
+		return Account{}, fmt.Errorf("rename account %q: %w", id, err)
+	}
+
+	current.Username = username
+	current.DisplayName = display
+	current.Hash = ""
+
+	return current, nil
+}
+
 // SetPassword replaces an account's password without asking for the current
 // one. It is the administrator's reset, for a person who has lost theirs.
 //

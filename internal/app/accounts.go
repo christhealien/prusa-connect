@@ -190,6 +190,27 @@ func (a accounts) ResetPassword(ctx context.Context, id, next string) error {
 	return a.endCredentials(ctx, id)
 }
 
+// Rename changes a person's username, display name or both.
+//
+// It ends no credential, unlike a password change. A session and an api
+// credential name the account's id, which a rename keeps, and no secret
+// changed, so nothing a credential was minted from is now wrong. Every read of
+// the names goes to the store, so a live session reads the new ones on its
+// next request.
+func (a accounts) Rename(ctx context.Context, id string, change httpapi.Renaming) (httpapi.Account, error) {
+	renamed, err := a.store.Rename(ctx, id, local.Renaming{
+		Username:    change.Username,
+		DisplayName: change.DisplayName,
+	})
+	if err != nil {
+		return httpapi.Account{}, accountRefusal(err)
+	}
+
+	a.logger.InfoContext(ctx, "an account was renamed", "account", renamed.ID, "username", renamed.Username)
+
+	return accountOf(renamed), nil
+}
+
 // endCredentials revokes every credential an account holds. It runs after the
 // password has changed. A store that cannot answer leaves the old credentials
 // alive, so the failure is reported to the caller.
@@ -317,6 +338,10 @@ func (noAccounts) ChangePassword(context.Context, string, string, string) (httpa
 
 func (noAccounts) ResetPassword(context.Context, string, string) error {
 	return httpfault.ResourceNotFound(httpfault.Reference("account", ""))
+}
+
+func (noAccounts) Rename(context.Context, string, httpapi.Renaming) (httpapi.Account, error) {
+	return httpapi.Account{}, httpfault.ResourceNotFound(httpfault.Reference("account", ""))
 }
 
 // openAccounts builds the local account store this process runs with, over the

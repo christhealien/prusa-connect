@@ -68,6 +68,16 @@ type Accounts interface {
 	// ends every credential the account holds or minted, and every pairing to
 	// it. It is the administrator's, for somebody who has lost theirs.
 	ResetPassword(ctx context.Context, id string, next string) error
+	// Rename changes the username a person logs in with, the label a UI
+	// renders, or both. The id stays, so every grant, session and api
+	// credential keyed by it stays with the person.
+	Rename(ctx context.Context, id string, change Renaming) (Account, error)
+}
+
+// Renaming is what a rename changes. A nil field keeps what the account holds.
+type Renaming struct {
+	Username    *string
+	DisplayName *string
 }
 
 // Profiles reads what an identity provider said about a person who signed in
@@ -264,6 +274,20 @@ type setRoleOutput struct {
 	Status int
 }
 
+// renameBody is a rename. Both fields are optional and at least one is sent.
+// They are pointers so a display name sent empty, which takes the username,
+// differs from one left out, which keeps it. The bounds are the create body's.
+type renameBody struct {
+	Username    *string `json:"username,omitempty"     doc:"The new name this person logs in with, compared case-folded. A name another account holds answers 409. Left out, the username stays." maxLength:"254" minLength:"1"`
+	DisplayName *string `json:"display_name,omitempty" doc:"The new label a UI renders. Empty takes the username. Left out, the display name stays, or follows a new username when it was the old one."  maxLength:"128"`
+}
+
+type renameAccountInput struct {
+	AccountRef
+
+	Body renameBody
+}
+
 // registerAccounts publishes the local account surface. The operations are
 // registered whatever the process was wired with, so the document a client
 // generates from does not depend on whether this deployment holds accounts.
@@ -276,6 +300,7 @@ func registerAccounts(api huma.API, cfg Config) {
 	registerDeleteAccount(api, cfg)
 	registerSetAccountPassword(api, cfg)
 	registerSetAccountRole(api, cfg)
+	registerRenameAccount(api, cfg)
 }
 
 func registerAuthInfo(api huma.API, cfg Config) {
@@ -627,6 +652,60 @@ func registerSetAccountRole(api huma.API, cfg Config) {
 		}
 
 		return &setRoleOutput{Status: http.StatusNoContent}, nil
+	})
+}
+
+func registerRenameAccount(api huma.API, cfg Config) {
+	register(api, huma.Operation{
+		OperationID: "rename-account",
+		Method:      http.MethodPatch,
+		Path:        accountPath,
+		Summary:     "Rename a person",
+		Description: "Changes the username a person logs in with, their display name, or both. Send at least " +
+			"one. The username follows the rules of create-account: 1 to 254 bytes, no whitespace, compared " +
+			"case-folded, so a change of case alone is accepted, and a name another account holds answers " +
+			"409 with ACCOUNT_EXISTS. The account keeps its id, so its role, its printer grants, its " +
+			"sessions and its api credentials stay with it. From the next login the old username is " +
+			"refused and the new one is accepted. It takes configure_resource on the auth resource kind, " +
+			"for your own account as well: a person without that grant cannot choose their own username. " +
+			"It also takes a sign-in, which is a session or a Prusa Account token that a pairing " +
+			"names a person with. An api credential, and a token paired to a service account, are " +
+			"refused with SESSION_REQUIRED.",
+		Tags: []string{"auth"},
+		Errors: []int{
+			http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict,
+		},
+	}, func(ctx context.Context, in *renameAccountInput) (*accountOutput, error) {
+		if err := requireSignedInAccountAdmin(ctx, cfg); err != nil {
+			return nil, err
+		}
+
+		if in.Body.Username == nil && in.Body.DisplayName == nil {
+			return nil, httpfault.RequestInvalid("body",
+				"username, display_name or both", "a rename that names nothing to change")
+		}
+
+		renamed, err := cfg.Accounts.Rename(ctx, in.Account, Renaming{
+			Username:    in.Body.Username,
+			DisplayName: in.Body.DisplayName,
+		})
+		if err != nil {
+			return nil, serverFault(err, "rename the account")
+		}
+
+		renamed.Subject = subjectOfAccount(renamed)
+
+		held, err := orgRolesHeld(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+
+		renamed.Grants = held[renamed.Subject]
+		if len(renamed.Grants) > 0 {
+			renamed.Role = renamed.Grants[0]
+		}
+
+		return &accountOutput{Status: http.StatusOK, Body: renamed}, nil
 	})
 }
 

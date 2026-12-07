@@ -142,6 +142,7 @@ var unboundGroups = []struct {
 			"record-setup",
 			"request-app-pairing",
 			"reject-link-node",
+			"rename-account",
 			"restart-resource",
 			"restart-server",
 			"restore-server-backup",

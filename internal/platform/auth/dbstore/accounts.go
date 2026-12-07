@@ -49,6 +49,11 @@ const (
 	updatePasswordSQL = `UPDATE auth_account SET password_hash = ?, password_changed_at = ?
 		WHERE id = ? AND (? = '' OR password_hash = ?)`
 
+	// The unique index on username refuses a name another row holds. A row
+	// keeping its own name, or changing only its case, which the folding has
+	// already removed, collides with nothing.
+	renameAccountSQL = `UPDATE auth_account SET username = ?, display_name = ? WHERE id = ?`
+
 	accountExistsSQL = `SELECT COUNT(*) FROM auth_account WHERE id = ?`
 
 	selectAccountGenerationSQL = `SELECT COALESCE(
@@ -215,6 +220,33 @@ func (a *Accounts) collision(ctx context.Context, account local.Account) error {
 
 	if _, err := a.ByUsername(ctx, account.Username); err == nil {
 		return local.ErrUsernameTaken
+	}
+
+	return nil
+}
+
+// Rename replaces one row's username and display name.
+//
+// As in Create, the unique index decides a collision and not a read before
+// the write, so two renames to one name at once cannot both land. Which
+// refusal the caller gets is read back from the store.
+func (a *Accounts) Rename(ctx context.Context, id, username, displayName string) error {
+	result, err := a.db.ExecContext(ctx, a.engine.Q(renameAccountSQL), username, displayName, id)
+	if err != nil {
+		if held, readErr := a.ByUsername(ctx, username); readErr == nil && held.ID != id {
+			return local.ErrUsernameTaken
+		}
+
+		return fmt.Errorf("rename the account %q: %w", id, err)
+	}
+
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count the rows the rename touched: %w", err)
+	}
+
+	if changed == 0 {
+		return local.ErrNoAccount
 	}
 
 	return nil
